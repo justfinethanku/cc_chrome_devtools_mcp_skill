@@ -234,7 +234,7 @@ local plugin update followed by repeated update, uninstall, and reinstall.
 It also checks a command-scoped startup timeout against a silent stdio peer,
 then verifies a healthy handshake with the same registration.
 See [interrupted local update recovery](GUIDE.md#recover-from-an-interrupted-local-update)
-for the observed Claude Code 2.1.319 update limitation.
+for the update limitation observed on Claude Code 2.1.319 through 2.1.332.
 It creates temporary home and Claude configuration directories and removes them
 after each test. MCP lifecycle tests register an inert Python command that exits
 without network access; the CLI may start it while inspecting configuration.
