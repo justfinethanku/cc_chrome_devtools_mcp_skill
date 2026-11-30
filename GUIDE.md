@@ -308,10 +308,19 @@ These checks do not verify real Chrome process termination or profile cleanup.
 
 ### Recover from an interrupted local update
 
-With Claude Code 2.1.319, updating from a local marketplace checkout with a
-truncated `.claude-plugin/plugin.json` can exit successfully while recording
-version `unknown`. The skill then disappears from `plugin details`. Diagnose
-the installed state instead of relying on the update command's exit status:
+Claude Code 2.1.319, 2.1.326 and 2.1.332 exit successfully when updating from a
+local marketplace checkout with a truncated `.claude-plugin/plugin.json`, and
+record version `unknown`. This is a known upstream limitation. In a 2.1.332 test
+where the marketplace entry declared its own version, the update reported that
+version instead, so neither the exit status nor the reported version shows that
+the plugin loads.
+
+A local plugin loads from the checkout, so in the tested releases the skill
+disappeared from `plugin details` and from new sessions as soon as the manifest
+broke, even before an update. The older cached copy was not used in its place,
+and the new session's startup event listed no `plugin_errors`. Any script that
+updates this plugin must check the installed state instead of relying on the
+update command's exit status:
 
 ```bash
 claude plugin list --json

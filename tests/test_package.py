@@ -81,6 +81,11 @@ class ClaudeInstallationTests(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         return result
 
+    def installed(self):
+        """Installed records, without the CLI's own plugins (listed by 2.1.332)."""
+        records = json.loads(self.cli("plugin", "list", "--json").stdout)
+        return [r for r in records if not r["id"].endswith("@builtin")]
+
     def assert_inventory(self, text):
         self.assertIn(f"({PLUGIN}) {self.manifest['version']}", text)
         self.assertIn(self.manifest["description"], text)
@@ -107,7 +112,7 @@ class ClaudeInstallationTests(unittest.TestCase):
         self.assertEqual(len(available), 1)
         self.assertEqual(available[0].get("description"), self.manifest["description"])
         self.cli("plugin", "install", plugin_id)
-        installed = json.loads(self.cli("plugin", "list", "--json").stdout)
+        installed = self.installed()
         matching = [p for p in installed if p["id"] == plugin_id]
         self.assertEqual(len(matching), 1)
         record = matching[0]
@@ -151,7 +156,7 @@ class ClaudeInstallationTests(unittest.TestCase):
             with self.subTest(action=action):
                 if action == "uninstalled":
                     self.cli("plugin", "uninstall", plugin_id)
-                    self.assertEqual(json.loads(self.cli("plugin", "list", "--json").stdout), [])
+                    self.assertEqual(self.installed(), [])
                 details = self.cli("mcp", "get", "chrome-devtools").stdout
                 self.assertIn("Scope: User config", details)
                 self.assertIn(endpoint, details)
@@ -308,9 +313,9 @@ for line in sys.stdin:
         self.assertNotEqual(validation.returncode, 0)
         self.assertFalse(json.loads(validation.stdout)["success"])
         # Deliberately bypass validation to model updating from a broken checkout.
-        # 2.1.319 reports success here; don't require that upstream defect forever.
+        # 2.1.319, 2.1.326 and 2.1.332 report success here; don't require that upstream defect forever.
         self.cli("plugin", "update", plugin_id, success=False)
-        records = json.loads(self.cli("plugin", "list", "--json").stdout)
+        records = self.installed()
         self.assertEqual(len(records), 1, records)
         details = self.cli("plugin", "details", PLUGIN, success=False)
         if details.returncode:
@@ -334,7 +339,7 @@ for line in sys.stdin:
         for operation in ("update", "update", "uninstall", "uninstall", "install", "install"):
             with self.subTest(operation=operation):
                 result = self.cli("plugin", operation, plugin_id, success=False)
-                records = json.loads(self.cli("plugin", "list", "--json").stdout)
+                records = self.installed()
                 if operation == "uninstall":
                     # The repeated uninstall can fail; it must leave nothing installed.
                     self.assertEqual(records, [])
