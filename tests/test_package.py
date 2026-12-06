@@ -28,8 +28,6 @@ class PackageTests(unittest.TestCase):
                 with self.subTest(document=name):
                     content = (installed / name).read_text(encoding="utf-8")
                     self.assertTrue(content.strip(), f"Empty installed document: {name}")
-                    # Follow relative Markdown file links after relocation.
-                    # Fragment validity and upstream URLs belong to docs checks.
                     for target in re.findall(r"\]\(([^\s)]+)\)", content):
                         url = urlsplit(target)
                         if not url.scheme and not url.netloc and url.path:
@@ -135,8 +133,7 @@ class ClaudeInstallationTests(unittest.TestCase):
         self.assertFalse(json.loads(result.stdout)["success"])
 
     def register_inert_server(self, scope, marker):
-        # mcp get may start the configured command. This process exits without
-        # network, model calls, or a browser; its arguments identify the config.
+        # MCP inspection may launch this inert peer without reaching Chrome or the network.
         self.cli("mcp", "add", "--scope", scope, "chrome-devtools", "--",
                  sys.executable, "-c", "pass", marker)
 
@@ -172,7 +169,6 @@ class ClaudeInstallationTests(unittest.TestCase):
         self.assertIn("--browserUrl=http://127.0.0.1:19223", local)
         self.assertNotIn("--isolated=true", local)
         self.cli("mcp", "remove", "--scope", "local", "chrome-devtools")
-        # An unapproved project entry does not override an available user entry.
         pending = self.cli("mcp", "get", "chrome-devtools").stdout
         self.assertIn("Scope: User config", pending)
         self.assertIn("--isolated=true", pending)
@@ -210,7 +206,6 @@ class ClaudeInstallationTests(unittest.TestCase):
                             success=False)
         self.assertNotEqual(repeated.returncode, 0)
         self.assertNotEqual(self.cli("mcp", "get", "chrome-devtools", success=False).returncode, 0)
-        # Explicit replacement is the successful control after rejected retries.
         self.register_inert_server("user", replacement)
         effective = self.cli("mcp", "get", "chrome-devtools").stdout
         self.assertIn(replacement, effective)
@@ -276,7 +271,7 @@ for line in sys.stdin:
         intact = project.read_bytes()
         original = json.loads(intact)
         self.assertIn(endpoint, self.cli("mcp", "get", "chrome-devtools").stdout)
-        # Model an interrupted file write, not an actual process-kill race.
+        # Use truncated bytes to model interrupted writes without a process timing race.
         truncated = b'{"mcpServers":'
         project.write_bytes(truncated)
         rejected = self.cli("mcp", "remove", "--scope", "project", "chrome-devtools",
@@ -287,7 +282,6 @@ for line in sys.stdin:
         self.assertIn("Scope: User config", fallback)
         self.assertIn("--isolated=true", fallback)
         self.assertNotIn(endpoint, fallback)
-        # Restore the saved file before scoped removal; preserve the other entry.
         project.write_bytes(intact)
         self.assertIn(endpoint, self.cli("mcp", "get", "chrome-devtools").stdout)
         self.cli("mcp", "remove", "--scope", "project", "chrome-devtools")
@@ -312,8 +306,7 @@ for line in sys.stdin:
         validation = self.cli("plugin", "validate", self.package, "--json", success=False)
         self.assertNotEqual(validation.returncode, 0)
         self.assertFalse(json.loads(validation.stdout)["success"])
-        # Deliberately bypass validation to model updating from a broken checkout.
-        # 2.1.319, 2.1.326 and 2.1.332 report success here; don't require that upstream defect forever.
+        # Claude Code 2.1.319–2.1.332 could report success for a corrupt local update.
         self.cli("plugin", "update", plugin_id, success=False)
         records = self.installed()
         self.assertEqual(len(records), 1, records)
@@ -321,7 +314,6 @@ for line in sys.stdin:
         if details.returncode:
             self.assertTrue(records[0].get("errors"), records)
         else:
-            # A future atomic refusal may retain a usable previous installation.
             self.assert_inventory(details.stdout)
             self.assertFalse(records[0].get("errors"), records)
             for name in PAYLOAD:
@@ -341,7 +333,6 @@ for line in sys.stdin:
                 result = self.cli("plugin", operation, plugin_id, success=False)
                 records = self.installed()
                 if operation == "uninstall":
-                    # The repeated uninstall can fail; it must leave nothing installed.
                     self.assertEqual(records, [])
                 else:
                     self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
