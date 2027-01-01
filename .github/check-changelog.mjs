@@ -35,6 +35,7 @@ function checkChangelog(base, merge, head, author) {
 }
 
 const { pull_request: pr } = JSON.parse(readFileSync(process.argv[2], 'utf8'));
-const [base, head] = git('show', '-s', '--format=%P', 'HEAD').trim().split(' ');
-if (base !== pr.base.sha || head !== pr.head.sha) throw new Error('Expected the GitHub PR merge and its two parents');
+const parents = git('show', '-s', '--format=%P', 'HEAD').trim().split(' ');
+const [base, head] = parents;
+if (parents.length !== 2 || head !== pr?.head?.sha) throw new Error('Expected the GitHub PR merge and its two parents');
 console.log(checkChangelog(base, 'HEAD', head, pr.user));
