@@ -35,15 +35,41 @@ test('the PR check sees only the changes introduced by the merge', t => {
   const code = { 'SKILL.md': 'export const bom = true;' };
   const base = commit({ [old]: '# Other fix\n\nAn older change.' }, 'base');
   const bot = { type: 'Bot', login: 'dependabot[bot]' };
-  function check(files, message = 'Update', user = { type: 'User' }) {
+  function run(revision, pullRequest) {
+    git(['update-ref', 'HEAD', revision]);
+    writeFileSync(event, JSON.stringify({ pull_request: pullRequest }));
+    return spawnSync(process.execPath, [script, event], { cwd, encoding: 'utf8' });
+  }
+  function check(files, message = 'Update', user = { type: 'User' }, firstParent = base) {
     const head = commit(files, message, base);
-    const merge = commit(files, 'Merge', base, head);
-    git(['update-ref', 'HEAD', merge]);
-    writeFileSync(event, JSON.stringify({ pull_request: { base: { sha: base }, head: { sha: head }, user } }));
-    const result = spawnSync(process.execPath, [script, event], { cwd, encoding: 'utf8' });
+    const merge = commit(files, 'Merge', firstParent, head);
+    const result = run(merge, { base: { sha: base }, head: { sha: head }, user });
     if (result.status !== 0) assert.match(result.stderr, /Changelog required/);
     return result.status;
   }
+
+  const advanced = commit({ 'package-lock.json': '{}' }, 'Dependency update on main', base);
+  const docs = { 'docs/guide.md': 'Example' };
+  const docsHead = commit(docs, 'Docs only', base);
+  const merge = commit(docs, 'Merge', advanced, docsHead);
+  const pr = { base: { sha: base }, head: { sha: docsHead } };
+  const result = run(merge, pr);
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /No product paths changed/);
+  const withEntry = commit({ [entry]: note }, 'Unrelated changelog entry on main', advanced);
+  assert.equal(check(code, 'Feature', undefined, withEntry), 1);
+  assert.equal(check({ ...code, [entry]: note }, 'Feature', undefined, advanced), 0);
+
+  function rejectsMerge(revision, eventPr) {
+    const failure = run(revision, eventPr);
+    assert.equal(failure.status, 1);
+    assert.match(failure.stderr, /Expected the GitHub PR merge and its two parents/);
+  }
+  rejectsMerge(merge, { base: { sha: advanced }, head: { sha: base } });
+  rejectsMerge(merge, undefined);
+  rejectsMerge(docsHead, pr);
+  rejectsMerge(commit(docs, 'Octopus', advanced, docsHead, base), pr);
+
   assert.equal(check(code), 1);
   assert.equal(check({ ...code, [old]: null, [entry]: '# Other fix\n\nAn older change.' }), 1);
   assert.equal(check({ ...code, [old]: note, 'changelog/README.md': note }), 1);
